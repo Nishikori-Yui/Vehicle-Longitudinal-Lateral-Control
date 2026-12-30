@@ -2,3 +2,4 @@ numpy
 scipy
 matplotlib
 pandas
+osqp>=1.0

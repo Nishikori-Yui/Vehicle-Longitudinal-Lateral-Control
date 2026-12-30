@@ -26,6 +26,8 @@ class PurePursuitController:
         dy = y_ref - state.y
         idx_near = int(np.argmin(dx * dx + dy * dy))
         s_target = s_ref[idx_near] + self.Ld
+        if np.hypot(x_ref[-1] - x_ref[0], y_ref[-1] - y_ref[0]) < 1e-3 and s_ref[-1] > 0:
+            s_target %= s_ref[-1]
         idx_target = int(np.searchsorted(s_ref, s_target))
         idx_target = min(idx_target, len(x_ref) - 1)
 

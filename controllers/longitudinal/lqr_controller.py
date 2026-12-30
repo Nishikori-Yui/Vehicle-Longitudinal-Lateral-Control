@@ -1,5 +1,5 @@
+import math
 import numpy as np
-from scipy.linalg import solve_continuous_are
 from models.vehicle import longitudinal_resistance
 
 
@@ -12,32 +12,22 @@ class LQRController:
         self.q = float(q)
         self.r = float(r)
         self.p = p
-        self._last_v_ref = None
-        self._K = 0.0
-        self._grade = 0.0
+        self._grade = p.grade0
 
     def reset(self):
-        self._last_v_ref = None
-        self._K = 0.0
+        self._grade = self.p.grade0
 
     def set_env(self, mu=None, grade=None):
         if grade is not None:
             self._grade = float(grade)
 
     def _compute_gain(self, v_ref: float) -> float:
-        if self._last_v_ref == v_ref:
-            return self._K
-        A = -(self.p.rho * self.p.Cd * self.p.A / self.p.m) * v_ref
-        B = 1.0 / self.p.m
-        A_mat = np.array([[A]])
-        B_mat = np.array([[B]])
-        Q = np.array([[self.q]])
-        R = np.array([[self.r]])
-        P = solve_continuous_are(A_mat, B_mat, Q, R)
-        K = np.linalg.inv(R) @ B_mat.T @ P
-        self._K = float(K.item())
-        self._last_v_ref = float(v_ref)
-        return self._K
+        # Stabilizing root of K^2 + 2 R'(v_ref) K - q/r = 0.
+        p = self.p
+        slope = p.rho * p.Cd * p.A * v_ref
+        if v_ref < p.slip_speed:
+            slope += p.Cr * p.m * p.g / (math.hypot(1, self._grade) * p.slip_speed)
+        return math.sqrt(slope**2 + self.q / self.r) - slope
 
     def step(self, state, v_ref, dt):
         _ = dt

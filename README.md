@@ -1,24 +1,28 @@
 # 车辆纵横向联合控制 Vehicle Longitudinal and Lateral Control
 
 ## 一、项目概述 (Project Overview)
-本项目基于纯 Python 实现了一套车辆纵横向联合控制仿真框架，集成多种经典及前沿控制算法，包含自适应 PID、LQR、多目标 MPC 及 ABS 防抱死制动。目标在于通过数值仿真与可视化分析，评估不同控制策略在各种工况下的性能差异，并为未来的纵横向一体化和硬件在环验证奠定基础。
+本项目用 Python 仿真车辆纵横向联合控制。默认运行 7 个工况，比较联合 LTV-MPC 与三种独立纵向控制器搭配横向 LQR 的闭环表现。各组使用同一套路径限速规则、执行器和轮胎模型。
+
+[车辆动力学与联合控制数学推导（LaTeX 源码）](docs/joint_control.tex)
 
 ## 二、核心功能 (Key Features)
 1. **多种控制器**  
+   - 联合 LTV-MPC（JointLTVMPCController）
    - 自适应 PID（PIDControllerAdaptive）  
    - LQR（LQRController）  
    - 多目标 MPC（MPCControllerMultiObjective）  
    - ABS 防抱死制动（ABSController）  
 
 2. **精确车辆与执行器模型**  
-   - 动态自行车模型（纵横向耦合）  
+   - 带准静态纵向载荷转移、轴间力分配、Fiala 型侧向力及逐轴附着圆的动态单轨模型
+   - 按轮胎阻尼尺度细分 RK4 积分步长，前轮转角后的车体力分解
    - 空气阻力 + 滚动阻力 + 坡度阻力模型  
    - 二阶执行器动力学模型 + 简化油门/制动模型  
 
 3. **全面性能评估**  
    - 速度跟踪误差 (MSE)  
    - 最大超调量 (Overshoot)  
-   - 能量消耗 (Energy Consumption)  
+   - 轮胎纵向正功（J）
    - 纵向舒适性（Jerk RMS）  
    - 横向跟踪误差（RMS）  
 
@@ -43,13 +47,15 @@ Vehicle-Longitudinal-Control/
 │   └─ actuator.py                 # 二阶执行器模型
 │
 ├─ controllers/                    # 控制器实现
+│   ├─ joint/                       # 力与转角联合 MPC
+│   ├─ speed_planner.py             # 路径速度规划
 │   ├─ longitudinal/               # 纵向控制器
 │   │  ├─ pid_controller.py
 │   │  ├─ lqr_controller.py
 │   │  ├─ mpc_controller.py
 │   │  └─ abs_controller.py
 │   └─ lateral/                    # 横向控制器
-│      ├─ pure_pursuit.py          # 纯追踪算法（历史）
+│      ├─ pure_pursuit.py          # 低速纯追踪
 │      └─ lqr_controller.py        # LQR 横向控制
 │
 ├─ powertrain/                     # 可插拔动力系统
@@ -60,15 +66,14 @@ Vehicle-Longitudinal-Control/
 ├─ sim/                            # 仿真引擎
 │   └─ simulator.py
 │
-├─ legacy/                         # 历史版本归档
-│   └─ Report_Public.pdf           # 重构前报告
+├─ docs/
+│   └─ joint_control.tex           # 动力学与控制推导
 │
 ├─ utils/                          # 工具函数
 │   ├─ metrics.py                  # MSE、超调、能耗计算
 │   └─ plotting.py                 # 结果可视化函数
 │
 ├─ Simulate_CLI.py                 # CLI 仿真入口
-├─ vlc_report.py                   # 旧版报告绘图脚本（历史）
 ├─ requirements.txt                # Python 依赖
 ├─ LICENSE                         # 开源许可证
 └─ README.md                       # 项目说明文档
@@ -102,17 +107,14 @@ Vehicle-Longitudinal-Control/
    python Simulate_CLI.py
    ```
 
-   脚本将依次对预设目标速度工况运行所有控制器，并在 `results/<timestamp>/` 目录输出图表与指标报告。
+   脚本将依次运行所有控制器，并在终端打印指标表。仿真不会在项目目录写入结果文件。
 
-2.  **旧版报告图片复现（历史）**
-   
-      ```bash
-      python vlc_report.py
-      ```
-   
-      脚本将依次对依据论文要求输出所需图表，并在 `results/report/` 目录输出图表与指标报告。
-      `legacy/Report_Public.pdf` 对应本次重构之前的版本。
+在项目根目录运行回归测试。编译推导文档需 Tectonic，首次使用时会下载宏包和字体。
 
+```bash
+python -m unittest discover -s tests -v
+tectonic docs/joint_control.tex
+```
 
 ## 六、参数配置 (Configuration)
 
@@ -123,9 +125,14 @@ Vehicle-Longitudinal-Control/
 * `Simulate_CLI.py` 中提供 `use_abs` 开关，用于验证 ABS 对制动通道的影响。
 * 可通过脚本修改参数实现权重和限幅参数的动态调整。
 
-## 七、结果可视化 (Visualization)
+### 联合控制器
 
-* 速度跟踪曲线
-* 误差与牵引力命令对比
-* MSE、超调、能耗雷达图与热力图
-* 支持导出为 PNG、PDF 格式
+`JointLTVMPCController` 使用 Frenet 状态 `[e_y, e_psi, v, r, u]` 和输入 `[F_c, delta]`。默认预测 12 步，每步 0.1 s。控制器批量计算各步雅可比矩阵，用加权隐式法离散化，递推消去车辆与执行器状态，交给 OSQP 求解含 24 个变量的二次规划。慢变加速度残差用于补偿模型偏差。优化同时处理指令幅值、变化率、轴向附着余量和首步横摆约束。
+
+路径按弧长预先计算曲率限速、制动和加速包络。默认 `curve_grip=0.65`。半径 50 m、附着系数 0.9 的平路弯道，规划限速约为 16.94 m/s。JSON 中各场景可用独立的 `path` 覆盖默认道路，支持 `circle`、`straight`、`s_bend`。仿真接口支持通过 `initial_state` 设置初始速度和路径偏差。
+
+仿真假设车辆前进、状态可测、路面附着与坡度已知。轮胎使用纵向力优先的附着圆近似，ABS 使用简化轮速模型。模型忽略悬架和左右轮载荷差。模型失配测试与误差定义见推导文档第 5 节。
+
+## 七、指标定义
+
+CLI 直接在终端打印速度跟踪、轮胎纵向正功、纵向 jerk、横向误差、控制耗时和求解回退次数。`RequestedRMSE` 按外部请求速度计算，`PlanRMSE` 按路径限速后的规划速度计算。`Energy` 表示轮胎纵向正功，单位为 J。程序不会保存 PNG、HTML、NPZ 或 CSV 结果文件。`.gitignore` 也会忽略常见仿真输出和 LaTeX 编译产物。

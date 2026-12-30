@@ -7,6 +7,20 @@ __pycache__/
 
 # Generated results/outputs
 results/
+*.png
+*_signals.npz
+metrics_summary.csv
+
+# Local reports and LaTeX build products
+*.pdf
+*.aux
+*.log
+*.out
+*.toc
+*.xdv
+*.synctex.gz
+*.fls
+*.fdb_latexmk
 
 # OS
 .DS_Store

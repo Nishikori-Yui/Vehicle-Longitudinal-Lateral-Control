@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+from models.actuator import lag_interval
 from powertrain.base import Powertrain
 from controllers.longitudinal.abs_controller import ABSController
 
@@ -47,13 +48,13 @@ class ThrottleBrakePowertrain(Powertrain):
         target_drive = throttle * self.p.F_drive_max
         target_brake = brake * self.p.F_brake_max
 
-        # 一阶滞后
-        self.f_drive += (dt / self.p.tau_drive) * (target_drive - self.f_drive)
-        self.f_brake += (dt / self.p.tau_brake) * (target_brake - self.f_brake)
+        # Exact zero-order hold. Apply the interval mean to conserve impulse.
+        self.f_drive, drive_force = lag_interval(self.f_drive, target_drive, self.p.tau_drive, dt)
+        self.f_brake, mean_brake = lag_interval(self.f_brake, target_brake, self.p.tau_brake, dt)
+        brake_force = -mean_brake
 
-        brake_force = -self.f_brake
         if self.abs_enabled and self.abs and brake_force < 0.0:
             brake_force = self.abs.step(state.u, brake_force, dt)
 
-        fx = self.f_drive + brake_force
+        fx = drive_force + brake_force
         return float(np.clip(fx, self.p.F_min, self.p.F_max))
