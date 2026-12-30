@@ -1,3 +1,4 @@
+import math
 import numpy as np
 
 
@@ -6,10 +7,11 @@ def longitudinal_resistance(v, p, grade: float = 0.0) -> float:
     计算空气阻力、滚动阻力与坡度阻力的合力。
     grade: 道路坡度 (tan(theta))
     """
-    theta = np.arctan(grade)
+    normal = p.m * p.g / math.hypot(1.0, grade)
     drag = 0.5 * p.rho * p.Cd * p.A * v**2
-    roll = p.Cr * p.m * p.g * np.cos(theta)
-    grade_force = p.m * p.g * np.sin(theta)
+    ratio = v / p.slip_speed
+    roll = p.Cr * normal * (np.minimum(ratio, 1.0) if isinstance(v, np.ndarray) else min(ratio, 1.0))
+    grade_force = normal * grade
     return drag + roll + grade_force
 
 

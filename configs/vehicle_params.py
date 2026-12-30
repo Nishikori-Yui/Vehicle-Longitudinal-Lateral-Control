@@ -9,13 +9,14 @@ class VehicleParams:
         self.b = self.wheelbase - self.a  # 质心到后轴 (m)
         # 偏航转动惯量
         self.Iz = 2500.0     # kg·m²（中型轿车典型量级）
+        self.cg_height = 0.55       # 质心高度 (m)
         # 空气动力学
         self.Cd = 0.30
         self.A  = 2.2        # m²
         self.rho = 1.225     # kg/m³
         # 滚动阻力
         self.Cr = 0.015
-        # 轮胎侧偏刚度（线性模型）
+        # 每轴零侧偏处的侧偏刚度
         self.Caf = 80000.0   # N/rad
         self.Car = 80000.0   # N/rad
         # 二阶执行器参数
@@ -33,6 +34,8 @@ class VehicleParams:
         # 油门/制动模型参数
         self.F_drive_max = 4000  # N
         self.F_brake_max = 5000  # N
+        self.drive_front_fraction = 0.10
+        self.brake_front_fraction = 0.62
         self.tau_drive = 0.3     # s
         self.tau_brake = 0.2     # s
         # 环境默认值
@@ -42,7 +45,11 @@ class VehicleParams:
         self.u_max = 60.0    # 最大纵向速度 (m/s)
         self.v_max = 15.0    # 最大横向速度 (m/s)
         self.r_max = 2.0     # 最大偏航角速度 (rad/s)
-        self.alpha_max = 0.35  # 最大侧偏角 (rad)
+        self.slip_speed = 0.8  # 低速轮胎滑移正则化速度 (m/s)
+        self.curve_grip = 0.65  # 弯道规划时分给向心加速度的附着比例
+        self.delta_max = 0.55  # 前轮最大转角 (rad)
+        self.delta_rate_max = 2.5  # 前轮最大转角速度 (rad/s)
+        self.force_rate_max = 12000.0  # 纵向力变化率 (N/s)
 
         if preset:
             self.apply_preset(preset)

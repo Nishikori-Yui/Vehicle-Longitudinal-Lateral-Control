@@ -11,6 +11,8 @@
     {"name": "start_stop", "mode": "speed_profile", "mu": 0.9, "grade": 0.0,
      "points": [[0, 0], [5, 10], [15, 20], [25, 0], [40, 0]]},
     {"name": "grade_step", "mode": "grade_step", "v_ref": 20.0, "grade": 0.0, "grade2": 0.05, "step_time": 10.0},
-    {"name": "mu_step", "mode": "mu_step", "v_ref": 20.0, "mu": 0.9, "mu2": 0.6, "step_time": 10.0}
+    {"name": "mu_step", "mode": "mu_step", "v_ref": 20.0, "mu": 0.9, "mu2": 0.6, "step_time": 10.0},
+    {"name": "s_bend", "mode": "constant", "v_ref": 24.0, "mu": 0.8,
+     "path": {"type": "s_bend", "radius": 45.0}}
   ]
 }

@@ -1,0 +1,209 @@
+\documentclass[a4paper,10pt]{article}
+\usepackage{xeCJK,amsmath,amssymb,booktabs,hyperref}
+\IfFontExistsTF{Songti SC}{\setsansfont{Helvetica Neue}\setmainfont{Times New Roman}\setmonofont{Menlo}\setCJKmainfont{Songti SC}}{
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]}
+\setlength{\textwidth}{160mm}
+\setlength{\textheight}{248mm}
+\setlength{\oddsidemargin}{-0.4mm}
+\setlength{\topmargin}{-13mm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\baselinestretch}{1.19}
+\hypersetup{hidelinks}
+\newcommand{\clip}{\operatorname{clip}}
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries 车辆纵横向联合控制的建模与推导}
+\end{center}
+\section{模型与坐标系}
+本仿真研究前轮转向车辆在给定路径上的速度与轨迹跟踪。输入为总纵向力指令 $F_c$ 和前轮转角 $\delta$。道路用弧长 $s$、切线航向 $\psi_p$、有符号曲率 $\kappa$、坡度 $i=\tan\theta$ 及附着系数 $\mu$ 描述。速度、力和角度分别采用 m/s、N 和 rad。
+
+\subsection{从牛顿方程到车体状态}
+取质心为原点，车头为 $x$ 正向，左侧为 $y$ 正向，逆时针为正。车体速度为 $(u,v)$，横摆角速度为 $r$。对旋转坐标系中的速度求惯性导数可得
+\[
+ R(\psi)^\mathsf{T}\frac{d}{dt}\left[R(\psi)\binom{u}{v}\right]
+ =\binom{\dot u}{\dot v}+\begin{bmatrix}0&-r\\r&0\end{bmatrix}\binom{u}{v}
+ =\binom{\dot u-rv}{\dot v+ru}.
+\]
+记前后轴轮胎坐标中的力为 $(X_f,Y_f)$、$(X_r,Y_r)$，质心到两轴距离为 $a,b$，$L=a+b$。前轴力旋转到车体后，平面刚体的六状态方程为
+\begin{align*}
+  X &= X_f\cos\delta-Y_f\sin\delta+X_r, &
+  Y_f^b &= X_f\sin\delta+Y_f\cos\delta,\\
+  m\dot u &= X-D(u)+mvr, &
+  m\dot v &= Y_f^b+Y_r-mur,\\
+  I_z\dot r &= aY_f^b-bY_r, & \dot\psi &=r,\\
+  \dot x &=u\cos\psi-v\sin\psi, &
+  \dot y &=u\sin\psi+v\cos\psi .
+\end{align*}
+令 $N=mg\cos\theta$，$u_\epsilon=0.8$。前进工况下的行驶阻力取
+\[
+  D(u)=\tfrac12\rho C_d A u^2 + F_{\rm roll}+Ni,\qquad
+  F_{\rm roll}=C_rN\min(u/u_\epsilon,1).
+\]
+低速滚阻沿原点线性过渡，积分在 $u=0$ 处采用单向运动边界。气动阻力通过质心，忽略俯仰惯性。由 $Z_f+Z_r=N$ 和 $b Z_r-a Z_f=h_g(X-F_{\rm roll})$ 得
+\[
+ Z_f=\clip\!\left(\frac{bN-h_g(X-F_{\rm roll})}{L},0,N\right),
+ \qquad Z_r=N-Z_f .
+\]
+轴荷与 $X$ 相互依赖。程序从受总附着限制的请求力出发，最多迭代四次。这个近似保留法向合力，忽略悬架瞬态和左右轮载荷差。
+
+\subsection{路径坐标}
+将质心位置写成 $\mathbf p=\mathbf p_0(s)+e_y\mathbf n(s)$。利用 $\mathbf n'=-\kappa\mathbf t$，分别沿切线和法线投影，令 $e_\psi=\psi-\psi_p$，得到
+\[
+ \dot s=\frac{u\cos e_\psi-v\sin e_\psi}{1-\kappa e_y},\quad
+ \dot e_y=u\sin e_\psi+v\cos e_\psi,\quad
+ \dot e_\psi=r-\kappa\dot s .
+\]
+路径投影在最近采样点处用密切圆修正切向距离。半径 $R$、圆心 $(0,R)$ 的左弯可独立校核 $e_y=R-\sqrt{x^2+(y-R)^2}$。局部预测要求投影唯一，分母在程序中下限为 $0.25$。
+\subsection{功与能量的口径}
+令 $\bar u,\bar v,\bar r$ 为区间两端状态均值，前轮纵向速度近似为 $u_f=\bar u\cos\delta+(\bar v+a\bar r)\sin\delta$。报告按区间起点轴力累计正功 $E_+=\sum T\max(0,X_fu_f+X_r\bar u)$，单位 J。该量忽略动力系统效率、轮速滑移和能量回收。
+\newpage
+
+\section{轮胎联合附着与数值积分}
+\subsection{轮胎接地点速度与刷子模型}
+执行器给出的区间平均力记为 $F$。驱动和制动时前轴分配比例 $\lambda$ 分别为 $0.10$ 和 $0.62$。令 $\lambda_f=\lambda,\lambda_r=1-\lambda$。将前轴接地点速度 $(u,v+ar)$ 转到轮胎系，取侧偏角正切为负的侧向与纵向速度比，可得
+\[
+ t_f=\frac{u\sin\delta-(v+ar)\cos\delta}
+ {\max(u\cos\delta+(v+ar)\sin\delta,u_\epsilon)},\qquad
+ t_r=\frac{br-v}{\max(u,u_\epsilon)}.
+\]
+对每轴 $j\in\{f,r\}$，先满足纵向力请求，再按附着圆余量计算横向力。$C_j$ 表示整轴小侧偏刚度。这里采用 Fiala 型多项式近似。
+\begin{align*}
+ X_j&=\clip(\lambda_j F,-\mu Z_j,\mu Z_j),&
+ H_j&=\sqrt{\max(0,\mu^2Z_j^2-X_j^2)},\\
+ q_j&=\min\!\left(\frac{C_j|t_j|}{3H_j},1\right),&
+ Y_j&=\operatorname{sgn}(t_j)H_j[1-(1-q_j)^3].
+\end{align*}
+$H_j=0$ 时取 $Y_j=0$。在小侧偏区展开得到 $Y_j=C_jt_j+O(t_j^2)$。饱和点 $q_j=1$ 处导数为零。由 $0\leq 1-(1-q_j)^3\leq1$ 直接得到
+\[
+ X_j^2+Y_j^2\le X_j^2+H_j^2=(\mu Z_j)^2.
+\]
+这是模型内的轴力界。实车标定还需要轮胎台架数据、轮速和滑移率测量。当前 ABS 用简化轮速与制动力上限近似，未建立四轮转动动力学。
+
+\subsection{执行器的解析离散化}
+油门与制动分别建模，取带符号的输入 $w_+=\max(F_c,0)$、$w_-=\min(F_c,0)$。对 $\tau\dot f=w-f$ 作零阶保持，记采样周期为 $T$。积分得
+\[
+  f_{k+1}=f_k+(1-e^{-T/\tau})(w_k-f_k),\qquad
+  \bar f_k=w_k-\frac{\tau}{T}(f_{k+1}-f_k).
+\]
+第二式由 $\int_{kT}^{(k+1)T} f\,dt=Tw_k-\tau\Delta f$ 得到，区间平均值保留冲量。默认 $\tau_+=0.3$ s，$\tau_-=0.2$ s。可选二阶力执行器用增广矩阵指数同时求出末状态和区间积分。
+
+\subsection{低速刚性与积分误差}
+线性侧向阻尼项正比于 $1/u$。质量归一化阻尼矩阵的迹给出特征值尺度，用于选择 RK4 子步数
+\[
+ n=\max\left(1,\left\lceil \frac{T}{1.9\,u_*}
+ \left(\frac{C_f+C_r}{m}+\frac{a^2 C_f+b^2 C_r}{I_z}\right)\right\rceil\right),\quad
+ u_*=\max(u_\epsilon,u-Tg(\mu+|i|)).
+\]
+该规则用于分辨低速快速模态。数值检查采用 $u_0=15$、$F=-2800$、$\delta=0.06$、$\mu=0.75$、$i=0.03$ 的一秒制动转弯。相对 $5$ ms 步长，$100$ 和 $50$ ms 步长的终点横向坐标 $y$ 误差约为 $0.390$ 和 $0.020$ mm。
+\newpage
+
+\section{弯前制动、稳态转向和反馈控制}
+\subsection{按距离规划速度}
+向心加速度约为 $u^2|\kappa|$。用 $G=\mu g\cos\theta$ 表示可用附着加速度，取 $\eta=0.65$。弯道速度平方上限 $c_j=\min(u_{\max}^2,\eta G/\max(|\kappa_j|,10^{-10}))$。由 $d(u^2)/ds=2a_x$，若规划制动减速度为 $d>0$，加速度为 $a_+>0$，可沿路径做两次线性扫描
+\[
+ b_j=\min_{\ell\ge j}\{c_\ell+2d(s_\ell-s_j)\},\qquad
+ f_j=\min_{\ell\le j}\{c_\ell+2a_+(s_j-s_\ell)\},\qquad
+ u_j^{\lim}=\sqrt{\min(b_j,f_j)} .
+\]
+采用 $d=\max(0.1,\min(0.45G,0.75|F_{\min}|/m)+gi)$，$a_+=\max(0.1,\min(0.30G,0.72 F_{\max}/m)-gi)$。闭合路径扩展一圈处理接缝。控制器同时查询当前位置附近和前方 $u(\tau_-+0.25)$ 米处的限速，取两处限速和请求速度三者的最小值。各控制器共享此规则。
+
+$R=50$ m、$\mu=0.9$、平路时，纯向心加速度极限对应 $21.01$ m/s，规划值为 $16.94$ m/s。若请求 $30$ m/s，所需 $18$ m/s$^2$ 已超过 $\mu g=8.829$ m/s$^2$。规划系数为驱动、制动、载荷转移和模型误差留出余量。
+
+\subsection{稳态弯道前馈}
+在小侧偏、忽略纵向轮胎力对轴荷的影响时，令 $r_*=u\kappa$。由侧向力平衡和横摆力矩平衡得到 $Y_f^*=m u r_* b/L$、$Y_r^*=m u r_* a/L$。反解刷子模型，记静态轴荷为 $Z_j^0$，$\xi=\clip(mur_*/(\mu N),-0.95,0.95)$，
+\begin{align*}
+ t_j^*&=\frac{3\mu Z_j^0}{C_j}\operatorname{sgn}(\xi)\big(1-\sqrt[3]{1-|\xi|}\big),\\
+ v_*&=br_*-ut_r^*,\qquad e_{\psi*}=-\arctan(v_*/u),\\
+ \delta_*&=\arctan(L\kappa-t_r^*)+\arctan(t_f^*),\qquad
+ F_* \simeq D(u)-mv_*r_*+Y_f^*\tan\delta_* .
+\end{align*}
+$\dot e_y=0$ 要求速度方向与切向重合，因而车身航向误差允许非零。稳态解为局部线性化提供工作点，动态预测使用完整的轴力旋转与饱和模型。
+
+\subsection{独立控制对照}
+横向小扰动模型保留 $[e_y,e_\psi,v,r]$，用整轴刚度求导并作零阶保持离散化。令 $P$ 为离散 Riccati 方程的稳定解，则
+\[
+ \delta=\delta_*-K(x-x_*),\qquad
+ K=(R+B_d^\mathsf{T}PB_d)^{-1}B_d^\mathsf{T}PA_d.
+\]
+$3$ 至 $6$ m/s 区间内由纯追踪渐变至 LQR。纵向分别采用阻力前馈和测量微分的 PID、标量 LQR 或带离散伴随梯度的 MPC。对标量模型 $m\dot e=-D'e+\Delta F$，连续 Riccati 方程化为 $K^2+2D'K-q/r_c=0$，取稳定根 $K=\sqrt{(D')^2+q/r_c}-D'$。
+若独立纵向 MPC 的速度递推为 $u_{k+1}=\phi(u_k,F_k)$，阶段代价为 $\ell_k(u_{k+1},F_k,F_{k-1})$，则可先正向计算状态，再对总成本由后向前递推。令 $\lambda_N=0$，$p_k=\partial_{u_{k+1}}\ell_k+\lambda_{k+1}$，有
+\[
+ \lambda_k=p_k(1-TD'(u_k)/m),\qquad
+ \frac{dJ}{dF_k}=p_k T/m+\partial_{F_k}\ell_k+\partial_{F_k}\ell_{k+1}.
+\]
+末步去掉最后一项。一次梯度计算只需两次线性扫描，测试通过中心差分独立校核梯度。
+\newpage
+
+\section{纵横向联合模型预测控制}
+\subsection{沿预测时域线性化}
+记 $z=(e_y,e_\psi,v,r,u)^\mathsf{T}$，$w=(F,\delta)^\mathsf{T}$，用前述动力学构成 $\dot z=f_k(z,w)$。以可达速度和预瞄曲率生成逐步工作点 $(\bar z_k,\bar w_k)$。对七个变量同时做中心差分，各步得到 $A_k=\partial_z f_k$ 和 $B_k=\partial_w f_k$。仿射项为
+\[
+ c_k=f_k(\bar z_k,\bar w_k)-A_k\bar z_k-B_k\bar w_k+
+  (0,0,\hat d_v,\hat d_r,\hat d_u)^\mathsf{T}.
+\]
+令 $y=(v,r,u)^\mathsf{T}$，以相邻测量的中点和上一步估算的平均轮胎输入计算模型导数 $f_y$。对加速度残差做一阶低通，补偿缓慢变化的质量、侧偏刚度和阻力偏差
+\[
+ \hat d^+=\hat d+(1-e^{-T/0.5})
+ \left[\frac{y_k-y_{k-1}}{T}-f_y\!\left(\frac{y_k+y_{k-1}}2,w_{k-1}\right)-\hat d\right].
+\]
+低于 $3$ m/s 或附着、坡度变化时清零。对 $\dot z=Az+Bw+c$ 使用加权隐式步进，取 $\gamma=\clip(0.5+(4-\bar u)/6,0.5,1)$，移项得
+\[
+ (I-\gamma TA)z^+=[I+(1-\gamma)TA]z+T(Bw+c).
+\]
+低速时趋向后向欧拉，高速时为梯形法。仿真对象独立使用 RK4。控制器按上次解的符号预选驱动或制动分支，将两路一阶滞后的平均力递推代入 $w$，换向时通过下一次测量修正。
+
+速度参考使用最近两次请求的差分斜率，在 $[-4,3]$ m/s$^2$ 外按阶跃处理。将外推值按道路限速截断，再限制在 $[u-3t_k-0.5,u+2.5t_k+0.5]$，$t_k=(k+1/2)T$。这样可减少大速度阶跃对转向求解的影响。报告中的规划速度采用当步请求和道路限速的较小值。
+
+\subsection{状态消元与约束}
+对 $N_p=12$ 步的力和转角分别以 $5200$ N 和 $0.1$ rad 缩放。堆叠为 $U$，递推消去状态，得到 $Z=g+GU$。设 $D_1$ 为一阶块差分矩阵，$b$ 的首块为上次输入，其余为零。用 $\|x\|_W^2=x^\mathsf{T}Wx$ 记加权代价，展开可得
+\begin{align*}
+ 2J&=\|g+GU-Z_*\|_Q^2+\|U-U_*\|_R^2+\|D_1U-b\|_S^2,\\
+ H&=G^\mathsf{T}QG+R+D_1^\mathsf{T}SD_1,\quad
+ q=G^\mathsf{T}Q(g-Z_*)-RU_*-D_1^\mathsf{T}Sb .
+\end{align*}
+$R\succ0$，故局部目标 $\tfrac12 U^\mathsf{T}HU+q^\mathsf{T}U$ 严格凸。代价权重按上述顺序为 $Q_k=\mathrm{diag}(25,15,1.2,5,2)$、$R_k=\mathrm{diag}(0.045,0.035)$、$S_k=\mathrm{diag}(2.5,0.45)$，末步状态权重乘三。OSQP 复用稀疏结构，更新 $H$ 上三角与向量，用平移后的解热启动。
+
+$F_c\in[-5200,4200]$ N，$|\delta|\le0.55$，$|\Delta F_c|\le12000T$，$|\Delta\delta|\le2.5T$。预测按两轴稳态侧向需求估算纵向余量，设置 $0.22\mu Z_j$ 的余量下限以保留超速制动能力。附着突变时先保证指令变化率，再由轮胎模型实施实际附着圆约束。求解失败时使用同样受限的稳态前馈并计数。
+\newpage
+
+\section{闭环结果与模型失配}
+\subsection{前轮侧偏与横摆保护}
+每步根据上一时刻的估算轴力计算剩余侧向能力 $H_f,H_r$。沿左右两个方向 $\sigma\in\{-1,1\}$ 构造横摆速率界。取 $r_b=1.3H_r L/(mau)$，按后轴侧偏调小目标
+\[
+ r_\sigma=\max\{-r_b,r_b-3\max(0,\sigma t_r-2.1H_r/C_r)\},\qquad
+ \sigma Y_f^b\le \frac{b\sigma Y_r+I_z(r_\sigma-\sigma r)/\max(T,0.16)}{a}.
+\]
+用上一转角近似前轴旋转，反解刷子模型，将前轴侧偏正切幅值限制到 $2.5H_f/C_f$，并把可达的转角区间加入首步 QP。该局部规则在 $u\ge3$ m/s 时启用。各系数为仿真设计参数，极端路面需要单独验证。
+
+\subsection{七个工况}
+中型轿车 $m=1550$ kg，$I_z=2800$ kg\,m$^2$，$a=1.25$ m，$b=1.50$ m，$C_f=C_r=90$ kN/rad。每组从静止出发，仿真 $40$ s，$T=0.1$ s。前六组为半径 $50$ m 圆弯。速度列依次为对请求、对规划的均方根误差和末速，单位 m/s。横向列单位为 mm。
+\begin{center}
+\begin{tabular}{lrrrrr}
+\toprule
+工况 & 请求 RMSE & 规划 RMSE & 末速 & 横向 RMS & 横向峰值\\
+\midrule
+请求 10 m/s & 2.089 & 2.092 & 10.00 & 1.05 & 4.82\\
+请求 20 m/s & 6.193 & 4.379 & 16.94 & 1.77 & 7.42\\
+请求 30 m/s & 15.224 & 4.379 & 16.94 & 1.77 & 7.42\\
+起步与停车 & 0.617 & 0.151 & 0.00 & 1.94 & 8.64\\
+坡度升至 $5\%$ & 6.197 & 4.379 & 16.93 & 1.77 & 7.42\\
+$\mu$ 从 0.9 降至 0.6 & 7.693 & 4.399 & 13.83 & 25.43 & 192.99\\
+反向 S 弯 & 8.002 & 7.195 & 24.00 & 1.71 & 7.27\\
+\bottomrule
+\end{tabular}
+\end{center}
+原始请求误差覆盖全部 $401$ 个状态样本，规划误差覆盖 $400$ 个控制时刻。S 弯首段直线长 $160$ m，约在 $112$ m 处首次请求制动。附着突降时，独立纵向 LQR 加横向 LQR 的横向峰值为 $86$ mm，低于联合控制。将附着终值进一步降至 $0.5$ 时，联合控制峰值达到 $1.91$ m。
+
+仅把仿真对象质量提高 $10\%$、两轴刚度降低 $15\%$，控制器参数保持标称值。请求 $20$ m/s 圆弯的横向峰值升至 $15.0$ mm，附着阶跃峰值升至 $293$ mm。这些结果基于无噪声状态反馈、已知当前路面参数及平面单轨模型。
+
+原六组共 $2400$ 次控制计算，本机原版本与本版本的中位数分别为 $10.96$ 和 $0.280$ ms。计时包括环境更新、规划和求解，排除车辆积分和绘图。新版本七组共 $2800$ 步，求解回退次数为零。
+
+\subsection*{参考文献}
+{\small
+[1] Kapania, N. \href{https://ddl.stanford.edu/publications/thesis/trajectory-planning-and-control-autonomous-race-vehicle}{Trajectory Planning and Control for an Autonomous Race Vehicle}. Stanford University, 2016.\par
+[2] Laurense, V. and Gerdes, J. C. \href{https://ddl.stanford.edu/publications/conference-proceeding/speed-control-robust-path-tracking-automated-vehicles-tire-road}{Speed Control for Robust Path-Tracking for Automated Vehicles at the Tire-Road Friction Limit}. AVEC, 2018.\par
+[3] Ge, Q. et al. \href{https://arxiv.org/abs/2011.09612}{Numerically Stable Dynamic Bicycle Model for Discrete-time Control}. arXiv:2011.09612, 2020.\par
+[4] OSQP. \href{https://osqp.org/docs/interfaces/python.html}{Python interface, matrix updates and warm start}.\par}
+\end{document}

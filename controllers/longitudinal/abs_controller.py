@@ -20,7 +20,10 @@ class ABSController:
     def step(self, v, brake_force_cmd, dt):
         p = self.p
         slip = (v - self.omega * p.r) / max(v, self.omega * p.r, 1e-3)
-        slip = np.clip(slip, -1, 1)
+        if v < 1.0 or slip <= 0.0:
+            self.omega = max(v, 0.0) / p.r
+            return min(brake_force_cmd, 0.0)
+        slip = min(slip, 1.0)
         mu   = self.burckhardt(slip)
         F_limit = mu * p.m * p.g
 
